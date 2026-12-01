@@ -41,6 +41,19 @@ export const getQueue = query({
     },
 })
 
+export const getQueueLength = query({
+    args: {
+        roomId: v.id("rooms"),
+    },
+    handler: async (ctx, args) => {
+        const queue = await ctx.db
+            .query("queuedSongs")
+            .withIndex("by_room_order_type", (q) => q.eq("room", args.roomId))
+            .collect()
+        return queue.length
+    },
+})
+
 export const getRoom = query({
     args: {
         roomId: v.id("rooms"),

@@ -9,6 +9,10 @@ import { useMutation, useQuery } from "convex/react"
 import { ListStartIcon, Trash2Icon } from "lucide-react"
 import { ImageWithFallback } from "../image-with-fallback"
 
+// Show enough songs that a guest finds their own song in a busy room.
+// User-added songs sort before fallback songs, so the hidden tail is mostly fallback songs.
+const MAX_VISIBLE_SONGS = 50
+
 export function Queue({ roomId }: { roomId: Id<"rooms"> }) {
     const room = useQuery(api.rooms.getRoom, {
         roomId,
@@ -16,7 +20,15 @@ export function Queue({ roomId }: { roomId: Id<"rooms"> }) {
 
     const queue = useQuery(api.rooms.getQueue, {
         roomId,
+        numItems: MAX_VISIBLE_SONGS,
     })
+
+    const queueLength = useQuery(api.rooms.getQueueLength, {
+        roomId,
+    })
+
+    const hiddenSongs =
+        queue && queueLength !== undefined ? queueLength - queue.length : 0
 
     const user = useQuery(api.auth.getCurrentUser)
 
@@ -91,6 +103,11 @@ export function Queue({ roomId }: { roomId: Id<"rooms"> }) {
                     <p className="text-center">No songs in queue. Add some!</p>
                 )}
             </ul>
+            {hiddenSongs > 0 && (
+                <p className="mt-4 text-center text-sm text-gray-100">
+                    +{hiddenSongs} more {hiddenSongs === 1 ? "song" : "songs"}
+                </p>
+            )}
         </ScrollArea>
     )
 }
