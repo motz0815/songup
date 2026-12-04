@@ -20,6 +20,9 @@ export function useAuthedMutation<
     const { isAuthenticated } = useConvexAuth()
     const { signIn } = useAuthActions()
 
+    // Read the auth state from a ref so that a stale closure cannot miss an auth change
+    const isAuthenticatedRef = useRef(isAuthenticated)
+
     // Store pending authentication resolvers
     const pendingResolversRef = useRef<
         Array<{
@@ -37,7 +40,7 @@ export function useAuthedMutation<
     const waitForAuthentication = useCallback(
         (maxWaitTime = 5000): Promise<void> => {
             // If already authenticated, resolve immediately
-            if (isAuthenticated) {
+            if (isAuthenticatedRef.current) {
                 return Promise.resolve()
             }
 
@@ -59,11 +62,12 @@ export function useAuthedMutation<
                 })
             })
         },
-        [isAuthenticated],
+        [],
     )
 
     // React to authentication state changes
     useEffect(() => {
+        isAuthenticatedRef.current = isAuthenticated
         if (isAuthenticated && pendingResolversRef.current.length > 0) {
             // Resolve all pending authentication promises
             pendingResolversRef.current.forEach(({ resolve, timeoutId }) => {
@@ -77,7 +81,7 @@ export function useAuthedMutation<
 
     return async (...args: OptionalRestArgs<Mutation>) => {
         // If the user is not signed in, sign them in anonymously first
-        if (!isAuthenticated) {
+        if (!isAuthenticatedRef.current) {
             await signIn("anonymous")
             // Wait for the authentication state to actually update reactively
             await waitForAuthentication()
