@@ -34,12 +34,13 @@ export type APIPlaylist = {
     }[]
     trackCount: number
     tracks: {
-        videoId: string
+        // Unavailable tracks have no videoId, and some tracks have no duration
+        videoId: string | null
         title: string
         artists?: {
             name: string
         }[]
-        duration_seconds: number
+        duration_seconds?: number
     }[]
 }
 

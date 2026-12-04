@@ -50,51 +50,64 @@ export function CreateRoomForm({ children }: { children?: React.ReactNode }) {
     const createCheckout = useAction(api.stripe.createPaymentCheckout)
 
     async function handleCreateRoom(formData: FormData) {
-        await createRoom({
-            pro: false, //formData.get("pro") === "pro",
-            maxSongsPerUser: Number(formData.get("maxSongsPerUser")),
-            fallbackSongs: playlist
-                ? playlist.tracks.map((track) => ({
-                      videoId: track.videoId,
-                      title: track.title,
-                      artist: track.artists?.[0]?.name ?? "",
-                      duration: track.duration_seconds,
-                  }))
-                : undefined,
-        }).then(async (data) => {
-            const pro = false //formData.get("pro") === "pro"
-            posthog.capture("room_created", {
-                id: data.roomId,
-                code: data.code,
-                pro,
-                maxSongsPerUser: formData.get("maxSongsPerUser"),
-                fallbackPlaylist: playlist && {
-                    id: playlist.id,
-                    title: playlist.title,
-                    author: playlist.author?.name,
-                    description: playlist?.description,
-                    trackCount: playlist.trackCount,
-                },
+        let data: Awaited<ReturnType<typeof createRoom>>
+        try {
+            data = await createRoom({
+                pro: false, //formData.get("pro") === "pro",
+                maxSongsPerUser: Number(formData.get("maxSongsPerUser")),
+                fallbackSongs: playlist
+                    ? playlist.tracks.flatMap((track) =>
+                          track.videoId && track.duration_seconds !== undefined
+                              ? [
+                                    {
+                                        videoId: track.videoId,
+                                        title: track.title,
+                                        artist: track.artists?.[0]?.name ?? "",
+                                        duration: track.duration_seconds,
+                                    },
+                                ]
+                              : [],
+                      )
+                    : undefined,
             })
+        } catch (error) {
+            toast.error("Could not create the room. Please try again.")
+            posthog.captureException(error)
+            return
+        }
 
-            if (pro) {
-                const checkout = await createCheckout({
-                    priceId: process.env.NEXT_PUBLIC_STRIPE_ROOM_PRICE!,
-                    roomId: data.roomId as Id<"rooms">,
-                })
-                if (checkout?.url) {
-                    toast.success("Redirecting to checkout")
-                    redirect(checkout.url)
-                } else {
-                    toast.error(
-                        "Something went wrong while redirecting to checkout",
-                    )
-                }
-            } else {
-                toast.success("Room created")
-                router.push(`/host/${data.code}`)
-            }
+        const pro = false //formData.get("pro") === "pro"
+        posthog.capture("room_created", {
+            id: data.roomId,
+            code: data.code,
+            pro,
+            maxSongsPerUser: formData.get("maxSongsPerUser"),
+            fallbackPlaylist: playlist && {
+                id: playlist.id,
+                title: playlist.title,
+                author: playlist.author?.name,
+                description: playlist?.description,
+                trackCount: playlist.trackCount,
+            },
         })
+
+        if (pro) {
+            const checkout = await createCheckout({
+                priceId: process.env.NEXT_PUBLIC_STRIPE_ROOM_PRICE!,
+                roomId: data.roomId as Id<"rooms">,
+            })
+            if (checkout?.url) {
+                toast.success("Redirecting to checkout")
+                redirect(checkout.url)
+            } else {
+                toast.error(
+                    "Something went wrong while redirecting to checkout",
+                )
+            }
+        } else {
+            toast.success("Room created")
+            router.push(`/host/${data.code}`)
+        }
     }
 
     return (
