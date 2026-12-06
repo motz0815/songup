@@ -1,5 +1,5 @@
 import { StripeSubscriptions } from "@convex-dev/stripe"
-import { v } from "convex/values"
+import { ConvexError, v } from "convex/values"
 import StripeSDK from "stripe"
 import { components } from "./_generated/api"
 import { action, query } from "./_generated/server"
@@ -122,44 +122,51 @@ export const createPaymentCheckout = action({
         const identity = await ctx.auth.getUserIdentity()
         if (!identity || !identity.userId) throw new Error("Not authenticated")
 
-        // Get or create customer using the component
-        const customerResult = await stripeClient.getOrCreateCustomer(ctx, {
-            userId: identity.userId.toString(),
-            email: identity.email,
-            name: identity.name,
-        })
-
-        const stripe = new StripeSDK(process.env.STRIPE_SECRET_KEY!)
-        const session = await stripe.checkout.sessions.create({
-            customer: customerResult.customerId,
-            mode: "payment",
-            line_items: [
-                {
-                    price: args.priceId,
-                    quantity: 1,
-                },
-            ],
-            allow_promotion_codes: true,
-            success_url: args.successUrl || getURL("/host/?success=true"),
-            cancel_url: args.cancelUrl || getURL("/host/?canceled=true"),
-            managed_payments: {
-                enabled: true,
-            },
-            metadata: {
+        // Convex hides the message of a plain Error from the client in production,
+        // so log the real cause here and send a known code to the client.
+        try {
+            // Get or create customer using the component
+            const customerResult = await stripeClient.getOrCreateCustomer(ctx, {
                 userId: identity.userId.toString(),
-                roomId: args.roomId.toString(),
-            },
-            payment_intent_data: {
+                email: identity.email,
+                name: identity.name,
+            })
+
+            const stripe = new StripeSDK(process.env.STRIPE_SECRET_KEY!)
+            const session = await stripe.checkout.sessions.create({
+                customer: customerResult.customerId,
+                mode: "payment",
+                line_items: [
+                    {
+                        price: args.priceId,
+                        quantity: 1,
+                    },
+                ],
+                allow_promotion_codes: true,
+                success_url: args.successUrl || getURL("/host/?success=true"),
+                cancel_url: args.cancelUrl || getURL("/host/?canceled=true"),
+                managed_payments: {
+                    enabled: true,
+                },
                 metadata: {
                     userId: identity.userId.toString(),
                     roomId: args.roomId.toString(),
                 },
-            },
-        })
+                payment_intent_data: {
+                    metadata: {
+                        userId: identity.userId.toString(),
+                        roomId: args.roomId.toString(),
+                    },
+                },
+            })
 
-        return {
-            sessionId: session.id,
-            url: session.url,
+            return {
+                sessionId: session.id,
+                url: session.url,
+            }
+        } catch (error) {
+            console.error("Failed to create payment checkout session", error)
+            throw new ConvexError("CHECKOUT_FAILED")
         }
 
         // Create checkout session with payment intent metadata for linking (original)

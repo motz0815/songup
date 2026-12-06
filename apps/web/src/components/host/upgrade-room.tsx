@@ -14,6 +14,7 @@ import {
     DialogTrigger,
 } from "@songup/ui/components/dialog"
 import { useAction, useQuery } from "convex/react"
+import { ConvexError } from "convex/values"
 import { ArrowBigUpDashIcon, CheckIcon, SparklesIcon } from "lucide-react"
 import posthog from "posthog-js"
 import { useState } from "react"
@@ -43,6 +44,7 @@ export function UpgradeRoom({
 
     async function handleRedirectToProCheckout(roomId: Id<"rooms">) {
         setLoading(true)
+        let description: string | undefined
         try {
             // If the user is not signed in, sign them in and redirect to the pay page
             if (!user?._id || user.isAnonymous) {
@@ -60,8 +62,17 @@ export function UpgradeRoom({
             }
         } catch (error) {
             posthog.captureException(error)
+            if (
+                error instanceof ConvexError &&
+                error.data === "CHECKOUT_FAILED"
+            ) {
+                description =
+                    "Checkout is not available right now. You were not charged."
+            }
         }
-        toast.error("Something went wrong while redirecting to checkout")
+        toast.error("Something went wrong while redirecting to checkout", {
+            description,
+        })
         setLoading(false)
     }
 
