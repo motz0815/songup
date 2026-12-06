@@ -3,6 +3,7 @@
 import { api } from "@songup/backend/convex/_generated/api"
 import type { Id } from "@songup/backend/convex/_generated/dataModel"
 import { useAction } from "convex/react"
+import { ConvexError } from "convex/values"
 import { Loader2 } from "lucide-react"
 import { useRouter } from "next/navigation"
 import posthog from "posthog-js"
@@ -23,6 +24,7 @@ export function PayClient({
 
     useEffect(() => {
         async function handleCreateCheckout() {
+            let description: string | undefined
             try {
                 const checkout = await createCheckout({
                     priceId: process.env.NEXT_PUBLIC_STRIPE_ROOM_PRICE!,
@@ -37,8 +39,17 @@ export function PayClient({
                 }
             } catch (error) {
                 posthog.captureException(error)
+                if (
+                    error instanceof ConvexError &&
+                    error.data === "CHECKOUT_FAILED"
+                ) {
+                    description =
+                        "Checkout is not available right now. You were not charged."
+                }
             }
-            toast.error("Something went wrong while redirecting to checkout")
+            toast.error("Something went wrong while redirecting to checkout", {
+                description,
+            })
             router.replace("/host")
         }
 
